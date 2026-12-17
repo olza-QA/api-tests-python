@@ -44,8 +44,11 @@ Python, pytest, httpx, Pydantic, ruff, GitHub Actions.
   the test asserts the documented behavior, `xfail(strict=True)`.
 - Undocumented system behavior that contradicts general standards (e.g., 500 on client error):
   bug report with the assumption stated; the test asserts the expected 4xx, `xfail(strict=True)`.
+- Undocumented, but contradicts domain logic (e.g., negative totalprice, empty firstname, checkout before checkin): 
+  bug report with the assumption stated, severity lower, xfail(strict=True).
 - Undocumented and ambiguous (e.g. 200 + empty list for no matches):
   test asserts the observed behavior, noted in `docs/test-cases.md`.
+
 
 ## 9. Entry / exit criteria
 **Entry:** SUT reachable (`/ping`), credentials configured.
