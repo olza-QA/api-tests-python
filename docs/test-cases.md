@@ -18,7 +18,7 @@ Negative (NEG), Boundary (BND).
 - `planned, xfail(strict=True) → BUG-xx`: the test asserts the expected result, the API currently deviates;
 - `planned (verify first)`: actual behavior is not checked yet; check it in Postman, then update Source and Automation.
 
-**Cleanup:** every test creates its own booking and deletes it afterwards. Seed bookings are never used.
+**Cleanup:** every test creates its own booking with unique values; seed bookings are never used. Deleting test data afterwards is deferred until all cases are automated (see `docs/test-strategy.md` §5); tests that create data without cleanup are marked `# TODO(cleanup)` in code.
 
 ## Assumptions
 The apidoc describes only positive scenarios and their status codes. Everything below is an assumption.
@@ -47,7 +47,7 @@ The apidoc describes only positive scenarios and their status codes. Everything 
 - POST /auth with wrong credentials: expected 401 (actual 200 + "Bad credentials", xfail → BUG-05)
 - POST /booking with empty body or a missing required field: expected 400 (actual 500, xfail → BUG-01)
 - POST /booking with `totalprice` as a string: expected 400 (actual 200, xfail → BUG-02)
-- POST /booking with non-ISO dates: expected 400 (actual 200, xfail → BUG-03)
+- POST /booking with non-ISO dates: expected 400 (actual 200, dates are silently reinterpreted, xfail → BUG-03)
 - POST /booking with `checkout` before `checkin`: expected 400 (actual 200, xfail → BUG-04)
 - GET /booking/{id} with a non-existent or invalid id: 404
 - DELETE / PUT / PATCH with a non-existent id: expected 404 (actual 405, xfail → BUG-07)
@@ -62,7 +62,7 @@ The apidoc describes only positive scenarios and their status codes. Everything 
 ### Smoke
 | ID | Title | Priority | Preconditions | Steps | Expected result | Source | Automation |
 |---|---|---|---|---|---|---|---|
-| SMK-01 | Health check | High | none | GET /ping | 201 Created | apidoc | planned |
+| SMK-01 | Health check | High | none | GET /ping | 201 Created, body `Created` | apidoc (status), observed (body) | planned |
 | SMK-02 | Get auth token | High | Credentials configured in `.env` | POST /auth with valid credentials | 200, body has a non-empty `token` field | apidoc | planned |
 | SMK-03 | Create booking and read it back | High | none | 1. POST /booking with a valid body<br>2. GET /booking/{bookingid} | POST: 200, body `{"bookingid", "booking": {...}}`, fields match the request.<br>GET: 200, booking object without wrapper, fields match | apidoc | planned |
 
@@ -91,7 +91,7 @@ The group checks the access mechanism (Cookie token, Basic Auth, missing or inva
 | CRUD-03 | Get list of booking ids | High | Booking created | GET /booking | 200, list of objects with `bookingid`, the created id is in the list | apidoc | planned |
 | CRUD-04 | Filter by firstname | Medium | Booking created with a unique firstname | GET /booking?firstname={unique} | 200, list contains the created id | apidoc | planned |
 | CRUD-05 | Filter by lastname | Medium | Booking created with a unique lastname | GET /booking?lastname={unique} | 200, list contains the created id | apidoc | planned |
-| CRUD-06 | Filter by checkin and checkout | Medium | Booking created with known dates | GET /booking?checkin={date}&checkout={date} | 200, list contains the created id | apidoc | planned |
+| CRUD-06 | Filter by checkin and checkout | Medium | Booking created with known dates | GET /booking?checkin={date}&checkout={date} | 200, list contains the created id | apidoc | planned (verify first) |
 | CRUD-07 | Filter with no matches | Medium | none | GET /booking?firstname=NoSuchName | 200, empty list | observed | planned |
 | CRUD-08 | Replace booking (PUT) | High | Valid token, booking created | 1. PUT /booking/{id} with a full new body<br>2. GET /booking/{id} | PUT: 200, full booking with new values.<br>GET: all fields equal the new values | apidoc | planned |
 | CRUD-09 | Update booking partially (PATCH) | High | Valid token, booking created | 1. PATCH /booking/{id} with one field<br>2. GET /booking/{id} | PATCH: 200.<br>GET: only the sent field changed, the others are unchanged | apidoc | planned |
@@ -103,7 +103,7 @@ The group checks the access mechanism (Cookie token, Basic Auth, missing or inva
 | NEG-01 | Create booking with empty body | High | none | POST /booking with an empty body | 400 | HTTP semantics (assumption) | planned, xfail(strict=True) → BUG-01 |
 | NEG-02 | Create booking with a missing required field | High | none | POST /booking without one field; parametrize: firstname, lastname, totalprice, depositpaid, bookingdates | 400 | HTTP semantics (assumption) | planned, xfail(strict=True) → BUG-01 |
 | NEG-03 | Create booking with `totalprice` as a string | Medium | none | POST /booking with `"totalprice": "abc"` | 400 | HTTP semantics (assumption); type per apidoc | planned, xfail(strict=True) → BUG-02 |
-| NEG-04 | Create booking with non-ISO dates | Medium | none | POST /booking; parametrize `bookingdates`: "01 december 2026", "01-12-2016" | 400 | HTTP semantics (assumption); format per apidoc | planned, xfail(strict=True) → BUG-03 |
+| NEG-04 | Create booking with non-ISO dates | Medium | none | POST /booking; parametrize `bookingdates`: "01 december 2026", "01-12-2026" | 400 | HTTP semantics (assumption); format per apidoc | planned, xfail(strict=True) → BUG-03 |
 | NEG-05 | Create booking with `checkout` before `checkin` | Medium | none | POST /booking with `checkout` earlier than `checkin` | 400 | domain logic (assumption) | planned, xfail(strict=True) → BUG-04 |
 | NEG-06 | Get booking with a non-existent or invalid id | High | none | GET /booking/{id}; parametrize: 999999999, abc, -1, 0 | 404 | HTTP semantics (assumption) | planned |
 | NEG-07 | Delete booking with a non-existent id | Medium | Valid token | DELETE /booking/999999999 | 404 | HTTP semantics (assumption) | planned, xfail(strict=True) → BUG-07 |
@@ -128,7 +128,7 @@ Final IDs and reports are created in `docs/bugs/` (step 11). A deviation found i
 |---|---|---|---|
 | BUG-01 | POST /booking returns 500 instead of 400 for empty body or missing required field | NEG-01, NEG-02 | Medium |
 | BUG-02 | POST /booking accepts `totalprice` as a string | NEG-03 | Low |
-| BUG-03 | POST /booking accepts dates not in YYYY-MM-DD format | NEG-04 | Low |
+| BUG-03 | POST /booking accepts non-ISO dates and silently reinterprets them (`01-12-2026` is stored as `2026-01-12`) | NEG-04 | Medium |
 | BUG-04 | POST /booking accepts `checkout` earlier than `checkin` | NEG-05 | Low |
 | BUG-05 | POST /auth with wrong credentials returns 200 instead of 401 | AUTH-11 | Low |
 | BUG-06 | Write endpoints return 403 instead of 401 for missing or invalid credentials | AUTH-05 to AUTH-10 | Low |
