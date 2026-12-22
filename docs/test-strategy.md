@@ -14,6 +14,7 @@ and recorded as an assumption in `docs/test-cases.md`.
 
 ## 3. Risks and constraints
 - Shared public instance: data resets periodically, availability is not guaranteed.
+- We do not rely on the reset, tests use unique data; cleanup is best effort
 - No machine-readable spec: no spec-driven generation, contract is described manually.
 - Undocumented and inconsistent error handling: malformed input can return 500 or be accepted
   without validation; findings are tracked in `docs/bugs/`.
@@ -28,9 +29,12 @@ and recorded as an assumption in `docs/test-cases.md`.
 | 5 | Schema / contract | Response shape does not drift | Pydantic models, two shapes of booking response |
 
 ## 5. Test data
-Every test creates its own booking and deletes it afterwards (fixtures).
+Every test creates its own booking with unique values in names, so tests stay independent.
 Seed bookings (e.g. id 1) are never used: they belong to the shared instance.
-Unique values in names to find and clean up own data.
+Deleting own data after a test is best effort and does not rely on the instance reset.
+It is deferred until all cases are automated (step 7), then solved once for all tests
+(planned: a fixture with `yield`). Until then tests that create data without cleanup
+are marked `# TODO(cleanup)` in code.
 
 ## 6. Environment and configuration
 Base URL and credentials come from environment variables (`.env`, not committed).
@@ -44,8 +48,8 @@ Python, pytest, httpx, Pydantic, ruff, GitHub Actions.
   the test asserts the documented behavior, `xfail(strict=True)`.
 - Undocumented system behavior that contradicts general standards (e.g., 500 on client error):
   bug report with the assumption stated; the test asserts the expected 4xx, `xfail(strict=True)`.
-- Undocumented, but contradicts domain logic (e.g., negative totalprice, empty firstname, checkout before checkin): 
-  bug report with the assumption stated, severity lower, xfail(strict=True).
+- Undocumented, but contradicts domain logic (e.g., negative `totalprice`, empty `firstname`, `checkout` before `checkin`):
+  bug report with the assumption stated, lower severity, `xfail(strict=True)`.
 - Undocumented and ambiguous (e.g. 200 + empty list for no matches):
   test asserts the observed behavior, noted in `docs/test-cases.md`.
 
@@ -56,4 +60,4 @@ Python, pytest, httpx, Pydantic, ruff, GitHub Actions.
 bug report and an `xfail(strict=True)` test.
 
 ## 10. Future / out of scope
-Load testing, security checks.
+Load testing, security checks. Load testing is not run against the public instance
