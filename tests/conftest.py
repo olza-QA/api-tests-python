@@ -47,11 +47,10 @@ def booking_payload():
 
 
 @pytest.fixture
-def created_booking(create_client, booking_payload, auth_headers):
+def created_booking(create_client, booking_payload):
     response = create_client.create_booking(booking_payload)
     booking = CreateBookingResponse.model_validate_json(response.text)
     yield booking
-    create_client.delete_booking(booking.bookingid, headers=auth_headers)
 
 
 @pytest.fixture
